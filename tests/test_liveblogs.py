@@ -47,7 +47,7 @@ class LiveTests(unittest.TestCase):
         with patch.object(rss, 'fetch', side_effect=responses.__getitem__):
             rows = rss.collect_source(FEED, status)
         self.assertEqual([(i['title'], i['url']) for i in rows], [('Election results', URL)])
-        self.assertIn('1 af 3', status['bbc'])
+        self.assertIn('1 af 4', status['bbc'])
 
     def test_bbc_time_in_article(self):
         responses = {FEED: b'<rss/>', PAGES[SOURCE]: b'<a href="/news/live/election">Election</a>',
@@ -55,3 +55,20 @@ class LiveTests(unittest.TestCase):
         with patch.object(rss, 'fetch', side_effect=responses.__getitem__):
             rows = rss.collect_source(FEED)
         self.assertEqual(rows[0]['published_at'], rss.timestamp('2026-10-26T09:00:00Z'))
+
+    def test_bbc_home_lead_keeps_front_headline_and_survives_limit(self):
+        from core.bbc import HOME
+        url = 'https://www.bbc.com/news/live/c6n0lj42850qt'
+        title = "UK accuses Russia of cyber-attack on its energy sector, but Moscow says claims 'groundless'"
+        links = ''.join(f'<a href="/news/live/old{i}">Archive</a>' for i in range(9))
+        home = links + f'<article><span>LIVE</span><a href="{url}?page=1#post"><h2>{title}</h2></a></article>'
+        pages = {FEED: b'<rss/>', HOME: home.encode(), PAGES[SOURCE]: f'<a href="{url}">Live updates</a>'.encode()}
+        for detail in (None, b'<h1>Older headline</h1>'):
+            if detail:
+                pages[url] = detail
+            status = {}
+            with patch.object(rss, 'fetch', side_effect=pages.__getitem__), patch('time.time', return_value=1797253200):
+                rows = rss.collect_source(FEED, status)
+            self.assertEqual([(i['title'], i['url'], i['published_at']) for i in rows],
+                             [(title, url, 1797253200)])
+            self.assertIn('bbc.com læst (aktive liveblogs: 1)', status['bbc'])
