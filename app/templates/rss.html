@@ -25,6 +25,10 @@
 </section>
 <div class="article-feed">
   <h2 class="rss-source-title">{{ source }}</h2>
+  {% if source == 'BBC World' %}
+  <p class="content-meta">Liveblogtjek · {{ job.bbc if job and job.bbc else 'Klik på Opdater nu for at tjekke BBC' }}.
+    For liveblogs markeret som live på BBC’s forside viser tiden, hvornår vi sidst så dem der.</p>
+  {% endif %}
   <div class="rss-compact-list">
     {% for article in articles %}
     <article class="rss-compact-row{% if article.read %} rss-compact-read{% endif %}">

@@ -39,3 +39,19 @@ class LiveTests(unittest.TestCase):
         feed = b'<rss><item><link>https://www.bbc.com/story</link><description>Text</description></item></rss>'
         with patch.object(rss, 'fetch', side_effect=[feed, TimeoutError()]):
             self.assertEqual(rss.collect_source(FEED), rss.parse_feed(feed))
+
+    def test_bbc_frontpage_without_page_metadata(self):
+        from core.bbc import PAGES as pages
+        responses = {FEED: b'<rss/>', pages[1]: b'<a href="https://www.bbc.co.uk/news/live/election?x=1"><span>LIVE</span><h2>Election results</h2></a>'}
+        status = {}
+        with patch.object(rss, 'fetch', side_effect=responses.__getitem__):
+            rows = rss.collect_source(FEED, status)
+        self.assertEqual([(i['title'], i['url']) for i in rows], [('Election results', URL)])
+        self.assertIn('1 af 3', status['bbc'])
+
+    def test_bbc_time_in_article(self):
+        responses = {FEED: b'<rss/>', PAGES[SOURCE]: b'<a href="/news/live/election">Election</a>',
+                     URL: b'<main><h1>Results</h1><time datetime="2026-10-26T09:00:00Z"></time></main>'}
+        with patch.object(rss, 'fetch', side_effect=responses.__getitem__):
+            rows = rss.collect_source(FEED)
+        self.assertEqual(rows[0]['published_at'], rss.timestamp('2026-10-26T09:00:00Z'))

@@ -73,6 +73,7 @@ def initialize(recover=False):
               app TEXT, source TEXT, guid TEXT, day TEXT, title TEXT, url TEXT,
               teaser TEXT, fetched_at INTEGER, published_at INTEGER, read INTEGER DEFAULT 0,
               PRIMARY KEY(app, source, guid, day));
+            CREATE TABLE IF NOT EXISTS bbc_check (day TEXT PRIMARY KEY, message TEXT);
             CREATE TABLE IF NOT EXISTS views (
               app TEXT, source TEXT, day TEXT, viewed_at INTEGER,
               PRIMARY KEY(app, source, day));
@@ -141,10 +142,14 @@ def parse_feed(content):
     return output
 
 
-def collect_source(source_url):
+def collect_source(source_url, status=None):
     articles = parse_feed(fetch(source_url))
     for source, feed in SOURCES["international"].items():
         if source_url == feed:
+            if source == 'BBC World':
+                from core.bbc import supplement as bbc_supplement
+                articles = bbc_supplement(articles, fetch, timestamp, text, status if status is not None else {})
+                break
             from core.liveblogs import supplement
             articles = supplement(source, articles, fetch, timestamp, text)
             break
@@ -167,12 +172,13 @@ def refresh(app, path=None):
     started = time.time()
     day = today()
     failed = []
+    status = {}
     created = 0
     try:
         with connect(path) as conn:
             conn.execute("UPDATE refresh SET state='running', started_at=? WHERE app=?", (started, app))
         with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-            futures = {pool.submit(collect_source, url): source for source, url in SOURCES[app].items()}
+            futures = {pool.submit(collect_source, url, status): source for source, url in SOURCES[app].items()}
             for future in concurrent.futures.as_completed(futures):
                 source = futures[future]
                 try:
@@ -182,6 +188,8 @@ def refresh(app, path=None):
                     failed.append(source)
                     continue
                 with connect(path) as conn:
+                    if source == 'BBC World' and 'bbc' in status:
+                        conn.execute('INSERT OR REPLACE INTO bbc_check VALUES (?,?)', (day, status['bbc']))
                     for article in articles:
                         start, end = day_bounds(day)
                         if not start <= article['published_at'] < end:
@@ -247,6 +255,9 @@ def view(app, source):
             LEFT JOIN views v ON v.app=a.app AND v.source=a.source AND v.day=a.day
             WHERE {where} AND a.fetched_at>COALESCE(v.viewed_at,0) GROUP BY a.source''',params)}
         job = conn.execute('SELECT * FROM refresh WHERE app=?',(app,)).fetchone()
+        if job and source == 'BBC World':
+            check = conn.execute('SELECT message FROM bbc_check WHERE day=?', (day,)).fetchone()
+            job = dict(job, bbc=check[0] if check else '')
     articles = [dict(r, is_new=r['fetched_at'] > (seen['viewed_at'] if seen else 0)) for r in rows]
     return articles, counts, new_counts, dict(job) if job else None
 
