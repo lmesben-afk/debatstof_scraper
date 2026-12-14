@@ -73,6 +73,7 @@ def initialize(recover=False):
               app TEXT, source TEXT, guid TEXT, day TEXT, title TEXT, url TEXT,
               teaser TEXT, fetched_at INTEGER, published_at INTEGER, read INTEGER DEFAULT 0,
               PRIMARY KEY(app, source, guid, day));
+            CREATE TABLE IF NOT EXISTS bbc_lead (day TEXT PRIMARY KEY, guid TEXT);
             CREATE TABLE IF NOT EXISTS bbc_check (day TEXT PRIMARY KEY, message TEXT);
             CREATE TABLE IF NOT EXISTS views (
               app TEXT, source TEXT, day TEXT, viewed_at INTEGER,
@@ -148,7 +149,7 @@ def collect_source(source_url, status=None):
         if source_url == feed:
             if source == 'BBC World':
                 from core.bbc import supplement as bbc_supplement
-                articles = bbc_supplement(articles, fetch, timestamp, text, status if status is not None else {})
+                articles = bbc_supplement(articles, fetch, status if status is not None else {})
                 break
             from core.liveblogs import supplement
             articles = supplement(source, articles, fetch, timestamp, text)
@@ -189,6 +190,7 @@ def refresh(app, path=None):
                     continue
                 with connect(path) as conn:
                     if source == 'BBC World' and 'bbc' in status:
+                        conn.execute('INSERT OR REPLACE INTO bbc_lead VALUES (?,?)', (day, status['lead']))
                         conn.execute('INSERT OR REPLACE INTO bbc_check VALUES (?,?)', (day, status['bbc']))
                     for article in articles:
                         start, end = day_bounds(day)
@@ -244,6 +246,11 @@ def view(app, source):
     start, end = day_bounds(day)
     where += ' AND a.published_at>=? AND a.published_at<?'
     params += [start, end]
+    if app == 'international':
+        # Keep read flags if a previous lead returns, but hide it from all counts.
+        where += ''' AND (a.source != 'BBC World' OR
+                    (a.guid NOT LIKE 'live:%' AND a.url NOT LIKE '%/news/live/%')
+                    OR EXISTS (SELECT 1 FROM bbc_lead b WHERE b.day=a.day AND b.guid=a.guid))'''
     order = 'a.published_at DESC,a.fetched_at DESC'
     with connect() as conn:
         rows = conn.execute(f'SELECT a.* FROM articles a WHERE {where} AND a.source=? ORDER BY {order}',
