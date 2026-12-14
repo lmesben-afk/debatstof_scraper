@@ -3,7 +3,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='rss.css') }}">
 <div class="content-header">
   <div><h1 class="content-title">{{ title }}</h1>
-    <p class="content-meta">{{ total }} artikler udgivet i dag{% if last_updated %} · Sidste opdatering {{ last_updated }}{% endif %}</p>
+    <p class="content-meta">{{ total }} {% if app_id == 'international' %}historier i dag{% else %}artikler udgivet i dag{% endif %}{% if last_updated %} · Sidste opdatering {{ last_updated }}{% endif %}</p>
   </div>
   <form method="post" action="{{ url_for('rss.refresh', app=app_id) }}">
     <input type="hidden" name="token" value="{{ token }}">
@@ -12,7 +12,7 @@
   </form>
 </div>
 <section class="rss-tools rss-tools-compact">
-  <p>Kun artikler udgivet i dag efter dansk tid. Hold musen over en rubrik for at se manchetten.</p>
+  <p>{% if app_id == 'international' %}Viser artikler udgivet i dag og liveblogs opdateret i dag efter dansk tid. For liveblogs vises seneste kendte tidspunkt.{% else %}Kun artikler udgivet i dag efter dansk tid.{% endif %} Hold musen over en rubrik for at se manchetten.</p>
 
   {% if active %}<p role="status">Opdateringen kører i baggrunden. Du kan bruge de andre sider imens. Listen opdateres automatisk.</p>{% endif %}
   {% if job and job.state == 'finished' %}<p role="status">{{ job.created }} nye artikler ved seneste opdatering.</p>{% endif %}
@@ -30,9 +30,9 @@
     <article class="rss-compact-row{% if article.read %} rss-compact-read{% endif %}">
       <time class="rss-compact-time">{{ article.time }}</time>
       <span class="rss-badge">{{ 'LÆST' if article.read else ('NY' if article.is_new else 'ULÆST') }}</span>
-      <a href="{{ url_for('rss.open_article', app=app_id, source=article.source, guid=article.guid) }}" title="{{ article.teaser or article.title }}" target="_blank" rel="noopener noreferrer">{{ article.title }}</a>
+      <a href="{{ url_for('rss.open_article', app=app_id, source=article.source, guid=article.guid) }}" title="{{ article.teaser or article.title }}" target="_blank" rel="noopener noreferrer">{% if app_id == 'international' and article.guid.startswith('live:') %}Liveblog · {% endif %}{{ article.title }}</a>
     </article>
-    {% else %}<p class="feed-empty">Ingen artikler udgivet i dag fra {{ 'denne region' if app_id == 'tv2' else 'dette medie' }}. Klik “Opdater nu” for at hente.</p>{% endfor %}
+    {% else %}<p class="feed-empty">Ingen historier i dag fra {{ 'denne region' if app_id == 'tv2' else 'dette medie' }}. Klik “Opdater nu” for at hente.</p>{% endfor %}
   </div>
 </div>
 {% if active %}<script>setTimeout(function () { window.location.reload(); }, 5000);</script>{% endif %}

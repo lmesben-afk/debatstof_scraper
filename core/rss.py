@@ -143,8 +143,13 @@ def parse_feed(content):
 
 def collect_source(source_url):
     articles = parse_feed(fetch(source_url))
+    for source, feed in SOURCES["international"].items():
+        if source_url == feed:
+            from core.liveblogs import supplement
+            articles = supplement(source, articles, fetch, timestamp, text)
+            break
     for article in articles:
-        if article['teaser']:
+        if article['teaser'] or article['guid'].startswith('live:'):
             continue
         try:
             from bs4 import BeautifulSoup
